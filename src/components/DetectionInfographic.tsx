@@ -39,20 +39,20 @@ const min = (ms: number) => `${Math.round(ms / MINUTE)} min`;
 
 export const DETECTION_RULES: Rule[] = [
   {
-    id: 'light',
-    icon: '💡',
-    label: 'Luz con el móvil boca arriba',
-    sleep: '0 lux: a oscuras',
-    awake: `${LUX_LIT_FLAT} lux o más en más del ${pct(LIT_FLAT_MAX_SHARE)} de las lecturas`,
-    sensors: ['light', 'posture'],
-  },
-  {
     id: 'posture',
     icon: '📱',
     label: 'Postura del móvil',
-    sleep: `Plano y quieto, boca abajo o arriba (${pct(QUIET_FLAT_SHARE)} de las lecturas o más)`,
-    awake: 'En el bolsillo o la mano',
+    sleep: `Apoyado en horizontal sobre una superficie plana, boca arriba o boca abajo (${pct(QUIET_FLAT_SHARE)} de las lecturas o más)`,
+    awake: 'Inclinado, en el bolsillo o en la mano',
     sensors: ['posture'],
+  },
+  {
+    id: 'light',
+    icon: '💡',
+    label: 'Luz ambiente (se mide cuando está boca arriba)',
+    sleep: '0 lux: a oscuras',
+    awake: `${LUX_LIT_FLAT} lux o más en más del ${pct(LIT_FLAT_MAX_SHARE)} de las lecturas`,
+    sensors: ['light', 'posture'],
   },
   {
     id: 'unlocks',

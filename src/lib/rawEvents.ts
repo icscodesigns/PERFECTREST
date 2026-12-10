@@ -154,7 +154,9 @@ export interface GapEvidence {
   moves: number | null;
   /**
    * Fracción (0-1) de las lecturas de postura del sueño estimado con el móvil
-   * plano y quieto; null sin lecturas (sensor apagado, ausente o sin datos).
+   * apoyado en horizontal sobre una superficie plana y quieto, boca arriba o
+   * boca abajo indistintamente; null sin lecturas (sensor apagado, ausente o
+   * sin datos). La luz no entra aquí: va aparte en `litFlat`.
    */
   flat: number | null;
   /**
@@ -343,8 +345,10 @@ export function gatherEvidence(
     ? eps.filter((ep) => !ep.lightOnly && ep.from > sleepFrom && ep.from < wakeBound).length
     : null;
 
-  // Postura: cuánto del sueño estimado estuvo el móvil plano y quieto.
-  // Un «plano» con luz clara no cuenta como móvil dormido: es una mesa.
+  // Postura: cuánto del sueño estimado estuvo el móvil apoyado en horizontal y
+  // quieto, boca arriba o boca abajo: las dos valen para dormir. La luz es otro
+  // criterio, aparte: sólo se puede medir boca arriba (boca abajo el sensor
+  // mira a la superficie) y dice si la habitación estaba a oscuras.
   let flat: number | null = null;
   let litFlat: number | null = null;
   if (enabled.includes('posture')) {
@@ -361,16 +365,13 @@ export function gatherEvidence(
       let lit = 0;
       for (const r of readings) {
         if (r.v !== POSTURE_FLAT_UP && r.v !== POSTURE_FLAT_DOWN) continue;
+        flatCount++;
         // Sólo boca arriba la luz dice algo: boca abajo el sensor mira a la mesa.
         const l = r.v === POSTURE_FLAT_UP ? luxOf(r.at) : undefined;
         if (l) {
           measured++;
-          if ((l.v ?? 0) >= LUX_LIT_FLAT) {
-            lit++;
-            continue;
-          }
+          if ((l.v ?? 0) >= LUX_LIT_FLAT) lit++;
         }
-        flatCount++;
       }
       flat = flatCount / readings.length;
       litFlat = measured ? lit / measured : null;

@@ -671,8 +671,17 @@ console.log('\n--- Precisión: postura del móvil ---');
   assert('plano y a oscuras: sigue siendo quietud confirmada',
     darkRoom.flat === 1 && darkRoom.litFlat === 0 && quietEvidence(darkRoom), [darkRoom.flat, darkRoom.litFlat]);
   const office = gatherEvidence(flatWithLux('2026-09-22T00:00:00', '2026-09-22T08:50:00', 300), luxFrom, luxTo, ['posture', 'light']);
-  assert('plano pero con luz clara: es una mesa, no cuenta como dormido',
-    office.flat === 0 && office.litFlat === 1 && !quietEvidence(office), [office.flat, office.litFlat]);
+  assert('plano pero con luz clara: la postura vale, pero la luz dice despierto',
+    office.flat === 1 && office.litFlat === 1 && !quietEvidence(office), [office.flat, office.litFlat]);
+  // Boca arriba o boca abajo da igual: las dos son el móvil apoyado en horizontal.
+  const mixed: RawEvent[] = [];
+  for (let t = luxFrom, i = 0; t <= luxTo - 10 * MINUTE; t += 10 * MINUTE, i++)
+    mixed.push(i % 2
+      ? { at: t, kind: 'posture', v: POSTURE_FLAT_DOWN }
+      : { at: t, kind: 'posture', v: POSTURE_FLAT_UP }, { at: t + 2_000, kind: 'posture-lux', v: 0 });
+  const mixedEv = gatherEvidence(mixed, luxFrom, luxTo, ['posture', 'light']);
+  assert('boca arriba y boca abajo cuentan igual como apoyado en horizontal',
+    mixedEv.flat === 1 && quietEvidence(mixedEv), [mixedEv.flat, mixedEv.litFlat]);
   // Boca abajo la luz siempre sale oscura aunque haya una oficina entera encendida.
   const faceDown: RawEvent[] = [];
   for (let t = luxFrom; t <= luxTo - 10 * MINUTE; t += 10 * MINUTE)
