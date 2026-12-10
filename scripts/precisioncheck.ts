@@ -31,8 +31,10 @@ import {
   POSTURE_FLAT_UP,
   POSTURE_TILTED,
   gatherEvidence,
+  MAX_SLEEP_UNLOCKS,
   lastSustainedUse,
   quietEvidence,
+  unlockWindow,
   type GapEvidence,
   type RawEvent,
 } from '../src/lib/rawEvents';
@@ -313,7 +315,8 @@ console.log('\n--- Precisión: una noche principal por día ---');
   });
   assert('con la noche ya registrada, un hueco de la tarde no entra', withKnown.results.length === 0);
 
-  // Una siesta con indicios propios (el cargador la corrobora) sí se propone.
+  // El cargador no es un indicio de sueño: una tarde con el móvil enchufado no
+  // se convierte en siesta por eso.
   const nap = evaluateGaps(
     [
       gap('2026-09-27T23:00:00', '2026-09-28T07:00:00'),
@@ -324,9 +327,8 @@ console.log('\n--- Precisión: una noche principal por día ---');
     { habit: { startMin: 23 * 60, endMin: 7 * 60, n: 6 } },
   );
   // Las 14:00 caen fuera del patrón de un hueco corto, pero este dura 4h30.
-  const napSession = nap.results.find((r) => r.session.nap);
-  assert('una siesta con el cargador como indicio se propone, marcada como siesta',
-    nap.results.length === 2 && !!napSession && napSession.session.confidence !== 'high',
+  assert('la carga no cuenta: una tarde con el cargador como único indicio no se propone como siesta',
+    nap.results.length === 1 && !nap.results[0].session.nap,
     nap.results.map((r) => `${clock(r.session.start)} nap=${r.session.nap}`));
 
   const fixed = evaluateGaps(
@@ -665,7 +667,7 @@ console.log('\n--- Precisión: postura del móvil ---');
   };
   const luxFrom = at('2026-09-22T00:00:00');
   const luxTo = at('2026-09-22T09:00:00');
-  const darkRoom = gatherEvidence(flatWithLux('2026-09-22T00:00:00', '2026-09-22T08:50:00', 1), luxFrom, luxTo, ['posture', 'light']);
+  const darkRoom = gatherEvidence(flatWithLux('2026-09-22T00:00:00', '2026-09-22T08:50:00', 0), luxFrom, luxTo, ['posture', 'light']);
   assert('plano y a oscuras: sigue siendo quietud confirmada',
     darkRoom.flat === 1 && darkRoom.litFlat === 0 && quietEvidence(darkRoom), [darkRoom.flat, darkRoom.litFlat]);
   const office = gatherEvidence(flatWithLux('2026-09-22T00:00:00', '2026-09-22T08:50:00', 300), luxFrom, luxTo, ['posture', 'light']);
@@ -687,9 +689,9 @@ console.log('\n--- Precisión: postura del móvil ---');
   // Se encendió la luz a las 02:00 con el móvil plano en la mesa: seguía despierto.
   const lampOn = gatherEvidence(
     [
-      ...flatWithLux('2026-09-22T00:00:00', '2026-09-22T01:50:00', 1),
+      ...flatWithLux('2026-09-22T00:00:00', '2026-09-22T01:50:00', 0),
       ...flatWithLux('2026-09-22T02:00:00', '2026-09-22T02:40:00', 120),
-      ...flatWithLux('2026-09-22T02:50:00', '2026-09-22T08:50:00', 1),
+      ...flatWithLux('2026-09-22T02:50:00', '2026-09-22T08:50:00', 0),
     ],
     luxFrom, luxTo, ['posture', 'light'],
   );
@@ -703,7 +705,7 @@ console.log('\n--- Precisión: postura del móvil ---');
     ...flatWithLux('2026-09-23T14:00:00', '2026-09-23T18:30:00', lux),
   ];
   const napGaps = [gap('2026-09-22T23:30:00', '2026-09-23T07:30:00'), gap('2026-09-23T14:00:00', '2026-09-23T18:40:00')];
-  const dayDark = evaluateGaps(napGaps, on('light', 'posture'), { habit, events: napEvents(1) });
+  const dayDark = evaluateGaps(napGaps, on('light', 'posture'), { habit, events: napEvents(0) });
   assert('de día, plano y a oscuras: se propone como siesta',
     dayDark.results.length === 2 && !!dayDark.results[1].session.nap,
     dayDark.results.map((x) => `${clock(x.session.start)} ${x.session.nap}`));
@@ -897,6 +899,44 @@ console.log('\n--- Precisión: el uso sostenido corta el hueco ---');
     two.results.map((r) => `${clock(r.session.start)}→${clock(r.session.end)} ${r.inferred}`));
   assert('la tarde no se funde con la noche ni la bloquea',
     two.results.every((r) => r.session.start >= afternoon.start) && two.results.length >= 1);
+}
+
+// --- Desbloqueos dentro del sueño ------------------------------------------
+
+console.log('\n--- Precisión: como mucho dos desbloqueos dentro del sueño ---');
+{
+  const habit = { startMin: 0, endMin: 8 * 60, n: 8 };
+  const unlock = (iso: string): RawEvent[] => [
+    { at: at(iso), kind: 'screen-on' },
+    { at: at(iso) + 1_000, kind: 'unlock' },
+    { at: at(iso) + 20_000, kind: 'screen-off' },
+  ];
+  const from = at('2026-09-21T23:00:00');
+  const to = at('2026-09-22T08:00:00');
+  assert('el límite son dos desbloqueos', MAX_SLEEP_UNLOCKS === 2);
+  const two = [...unlock('2026-09-22T03:00:00'), ...unlock('2026-09-22T05:30:00')];
+  const w2 = unlockWindow(two, from, to);
+  assert('con dos desbloqueos el tramo queda entero', w2.start === from && w2.end === to);
+  const four = [
+    ...unlock('2026-09-21T23:20:00'),
+    ...unlock('2026-09-21T23:40:00'),
+    ...unlock('2026-09-22T00:00:00'),
+    ...unlock('2026-09-22T04:00:00'),
+  ];
+  const w4 = unlockWindow(four, from, to);
+  assert('con cuatro se queda el trozo más largo con dos dentro como mucho',
+    clock(w4.start) === '23:40' && w4.end === to, [clock(w4.start), clock(w4.end)]);
+
+  // En la tubería: una noche con dos miradas a la hora sigue entera.
+  const okNight = evaluateGaps([gap('2026-09-21T23:00:00', '2026-09-22T08:00:00')], MON, { habit, events: two });
+  assert('una noche con dos desbloqueos breves no se recorta',
+    okNight.results.length === 1 && clock(okNight.results[0].session.start) === '23:00' && clock(okNight.results[0].session.end) === '08:00',
+    okNight.results.map((r) => `${clock(r.session.start)}→${clock(r.session.end)}`));
+  const restless = evaluateGaps([gap('2026-09-21T23:00:00', '2026-09-22T08:00:00')], MON, { habit, events: four });
+  assert('con un tercer desbloqueo dentro, la noche empieza tras él',
+    restless.results.length === 1 && restless.results[0].session.start >= at('2026-09-21T23:40:00') &&
+      (restless.results[0].unlocks ?? 0) <= MAX_SLEEP_UNLOCKS,
+    restless.results.map((r) => `${clock(r.session.start)}→${clock(r.session.end)} ${r.unlocks}`));
 }
 
 // --- Exportación del registro bruto -----------------------------------------

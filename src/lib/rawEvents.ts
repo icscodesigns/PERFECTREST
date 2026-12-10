@@ -91,13 +91,14 @@ export const LIGHT_BRIGHT = 2;
 export const LUX_BRIGHT = 50;
 /**
  * Lux a partir de los cuales un móvil plano boca arriba está en una habitación
- * con la luz encendida, no en una cama a oscuras. Calibrado con 18 noches
- * reales: dormido, las lecturas boca arriba dieron 0 lux (65 de 65 dentro de la
- * noche); despierto en casa por la noche, la luz de la habitación dio 30-50 lux,
- * que con el umbral de 50 contaban como «oscuro». Entre 1 y 49 lux no hubo
- * ninguna lectura con el usuario dormido.
+ * con algo de luz, no en una cama a oscuras. Calibrado con noches reales: con
+ * 18 noches, dormido boca arriba dio 0 lux (65 de 65 lecturas) y despierto en
+ * casa por la noche 30-50 lux; con 33 noches (export del 10/12/2026), ninguna
+ * lectura del sueño correcto pasó de 0 lux (216 h, también las cuatro noches
+ * boca arriba), mientras que los tramos mal detectados tuvieron luz en el 56 %
+ * de las lecturas y despierto en el 76 %. Cualquier luz cuenta.
  */
-export const LUX_LIT_FLAT = 10;
+export const LUX_LIT_FLAT = 1;
 
 /** Posturas que registra el servicio a partir de la gravedad y el vaivén del acelerómetro. */
 export const POSTURE_FLAT_UP = 0;
@@ -191,8 +192,8 @@ const EPISODE_JOIN_MS = 10 * MINUTE;
 /** Cada evento puntual cubre este tiempo (un minuto de pasos, un cambio de proximidad). */
 const POINT_SPAN_MS = 60_000;
 /** Un episodio dura al menos esto, o suma suficientes eventos, para contar. */
-const EPISODE_MIN_MS = 8 * MINUTE;
-const EPISODE_MIN_WEIGHT = 6;
+export const EPISODE_MIN_MS = 8 * MINUTE;
+export const EPISODE_MIN_WEIGHT = 6;
 /** Lo que se da por sonando a un audio detectado sin su evento de parada. */
 const AUDIO_HOLD_MS = 15 * MINUTE;
 /**
@@ -431,15 +432,15 @@ export const LIT_FLAT_MAX_SHARE = 0.3;
 const LUX_PAIR_MS = 30_000;
 
 /** Fracción mínima de lecturas con el móvil plano para dar por quieta la noche. */
-const QUIET_FLAT_SHARE = 0.7;
+export const QUIET_FLAT_SHARE = 0.7;
 /** Fracción mínima del sueño a oscuras (con sensor de pasos o proximidad que confirme que no hay movimiento). */
 const QUIET_DARK_SHARE = 0.8;
 
 /** Uso del móvil que ya no es un vistazo: lo mismo que el servicio da por final de la noche. */
-const SUSTAINED_USE_MS = 5 * MINUTE;
-const SUSTAINED_UNLOCKS = 3;
+export const SUSTAINED_USE_MS = 5 * MINUTE;
+export const SUSTAINED_UNLOCKS = 3;
 /** Dos usos separados por más de esto pertenecen a rachas distintas. */
-const USE_CLUSTER_GAP_MS = 20 * MINUTE;
+export const USE_CLUSTER_GAP_MS = 20 * MINUTE;
 /** Un desbloqueo anotado un poco antes del encendido (relojes distintos) sigue siendo de ese encendido. */
 const UNLOCK_SLACK_MS = 5_000;
 
@@ -468,6 +469,38 @@ export function lastSustainedUse(events: RawEvent[], from: number, to: number): 
 export function firstSustainedUse(events: RawEvent[], from: number, to: number): number | null {
   const uses = sustainedUses(events, from, to);
   return uses.length ? uses[0].on : null;
+}
+
+/**
+ * Desbloqueos que caben dentro de un periodo de sueño (mirar la hora, parar una
+ * alarma). Con 33 noches reales, ninguna noche bien detectada tuvo desbloqueos
+ * dentro, y los tramos mal detectados tuvieron 3 o 4: a partir del tercero el
+ * tramo ya no es un solo sueño.
+ */
+export const MAX_SLEEP_UNLOCKS = 2;
+
+/**
+ * El trozo más largo de un tramo que no contiene más de `max` desbloqueos.
+ *
+ * Los cortes caen siempre en un desbloqueo: lo que queda fuera es tiempo con el
+ * móvil en la mano. Si el tramo ya cumple, vuelve entero.
+ */
+export function unlockWindow(
+  events: RawEvent[],
+  from: number,
+  to: number,
+  max = MAX_SLEEP_UNLOCKS,
+): { start: number; end: number } {
+  const unlocks = events.filter((e) => e.kind === 'unlock' && e.at > from && e.at < to).map((e) => e.at);
+  if (unlocks.length <= max) return { start: from, end: to };
+  const bounds = [from, ...unlocks, to];
+  let best = { start: from, end: bounds[max + 1] };
+  for (let i = 0; i + max + 1 < bounds.length; i++) {
+    const start = bounds[i];
+    const end = bounds[i + max + 1];
+    if (end - start > best.end - best.start) best = { start, end };
+  }
+  return best;
 }
 
 /** Desbloqueos dentro de un tramo: cada uno es alguien despierto mirando el móvil. */

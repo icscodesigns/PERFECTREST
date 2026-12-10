@@ -1,0 +1,283 @@
+/* Infografía de la detección: escena animada noche ↔ despertar y reglas.
+   Ciclo de 10 s: la primera mitad es la noche, la segunda el despertar. Cada
+   fila ilumina la columna del estado que muestra la escena. */
+
+.dinfo {
+  --dinfo-cycle: 10s;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+/* --- Escena ------------------------------------------------------------ */
+
+.dinfo__scene {
+  position: relative;
+  height: 7.5rem;
+  border-radius: var(--r);
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  isolation: isolate;
+}
+
+.dinfo__sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.dinfo__sky--night { background: linear-gradient(180deg, #0B1130 0%, #151E3D 100%); }
+.dinfo__sky--day {
+  background: linear-gradient(180deg, #3A3F7A 0%, #8E6F8F 55%, #E9A86B 100%);
+  opacity: 0;
+  animation: dinfo-day var(--dinfo-cycle) ease-in-out infinite;
+}
+
+.dinfo__orb {
+  position: absolute;
+  top: 12%;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.dinfo__orb--moon { left: 10%; animation: dinfo-moon var(--dinfo-cycle) ease-in-out infinite; }
+.dinfo__orb--sun { right: 10%; opacity: 0; animation: dinfo-sun var(--dinfo-cycle) ease-in-out infinite; }
+
+.dinfo__zzz {
+  position: absolute;
+  left: calc(50% + 2.2rem);
+  bottom: 2.6rem;
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--primary-soft);
+  animation: dinfo-zzz var(--dinfo-cycle) ease-in-out infinite;
+}
+.dinfo__zzz span { font-size: 0.8em; position: relative; top: -0.5em; }
+.dinfo__zzz span + span { font-size: 0.7em; top: -1em; }
+
+.dinfo__bed {
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  bottom: 1.4rem;
+  height: 0.35rem;
+  border-radius: var(--r-full);
+  background: var(--border);
+}
+
+/* Móvil: boca abajo y apagado de noche, boca arriba y encendido al despertar. */
+.dinfo__phone {
+  position: absolute;
+  left: 50%;
+  bottom: 1.75rem;
+  width: 3.2rem;
+  height: 0.55rem;
+  margin-left: -1.6rem;
+  border-radius: 0.25rem;
+  background: #2A3663;
+  border: 1px solid #3A4780;
+  transform-origin: 50% 100%;
+  animation: dinfo-phone var(--dinfo-cycle) ease-in-out infinite;
+}
+.dinfo__screen {
+  position: absolute;
+  inset: 1px;
+  border-radius: 0.2rem;
+  background: var(--amber);
+  opacity: 0;
+  animation: dinfo-screen var(--dinfo-cycle) ease-in-out infinite;
+}
+
+.dinfo__state {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--sp-1);
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.dinfo__state--sleep { color: var(--mint); animation: dinfo-on-sleep var(--dinfo-cycle) ease-in-out infinite; }
+.dinfo__state--awake { color: var(--amber); opacity: 0; animation: dinfo-on-awake var(--dinfo-cycle) ease-in-out infinite; }
+
+/* --- Leyenda ----------------------------------------------------------- */
+
+.dinfo__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.dinfo__key { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.dinfo__key::before {
+  content: '';
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: var(--r-full);
+}
+.dinfo__key--sleep::before { background: var(--mint); }
+.dinfo__key--awake::before { background: var(--amber); }
+
+/* --- Reglas ------------------------------------------------------------ */
+
+.dinfo__rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.dinfo__rule {
+  min-width: 0;
+  padding: var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  animation: dinfo-in 0.5s ease-out both;
+  animation-delay: calc(var(--i, 0) * 90ms);
+}
+.dinfo__rule.is-off { opacity: 0.55; }
+
+.dinfo__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.dinfo__icon { font-size: 1rem; line-height: 1; }
+.dinfo__label {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dinfo__off {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-faint);
+}
+
+.dinfo__chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--sp-2);
+}
+
+.dinfo__chip {
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-sm);
+  font-size: 0.74rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+}
+.dinfo__chip--sleep {
+  color: var(--mint);
+  background: var(--mint-dim);
+  animation: dinfo-hl-sleep var(--dinfo-cycle) ease-in-out infinite;
+}
+.dinfo__chip--awake {
+  color: var(--amber);
+  background: var(--amber-dim);
+  animation: dinfo-hl-awake var(--dinfo-cycle) ease-in-out infinite;
+}
+.is-neutral .dinfo__chip {
+  color: var(--text-muted);
+  background: var(--surface);
+  animation: none;
+}
+.is-off .dinfo__chip { animation: none; }
+
+/* Texto sólo para lectores de pantalla: el color dice la columna a la vista. */
+.dinfo__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.dinfo__note {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-faint);
+  line-height: 1.5;
+}
+
+/* --- Animaciones ------------------------------------------------------- */
+
+@keyframes dinfo-in {
+  from { opacity: 0; transform: translateY(0.5rem); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dinfo-day {
+  0%, 42% { opacity: 0; }
+  52%, 92% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes dinfo-moon {
+  0%, 42% { opacity: 1; transform: none; }
+  52%, 92% { opacity: 0; transform: translateY(1rem); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes dinfo-sun {
+  0%, 42% { opacity: 0; transform: translateY(1rem); }
+  52%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(1rem); }
+}
+@keyframes dinfo-zzz {
+  0% { opacity: 0; transform: translateY(0.3rem); }
+  10%, 38% { opacity: 1; transform: translateY(-0.3rem); }
+  46%, 100% { opacity: 0; transform: translateY(-0.6rem); }
+}
+@keyframes dinfo-phone {
+  0%, 44% { transform: none; }
+  52%, 92% { transform: translateY(-1.4rem) rotate(-8deg) scale(1.15); }
+  100% { transform: none; }
+}
+@keyframes dinfo-screen {
+  0%, 46% { opacity: 0; }
+  54%, 92% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes dinfo-on-sleep {
+  0%, 42% { opacity: 1; }
+  50%, 94% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes dinfo-on-awake {
+  0%, 44% { opacity: 0; }
+  52%, 92% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes dinfo-hl-sleep {
+  0%, 42% { opacity: 1; border-color: var(--mint); }
+  50%, 94% { opacity: 0.45; border-color: transparent; }
+  100% { opacity: 1; border-color: var(--mint); }
+}
+@keyframes dinfo-hl-awake {
+  0%, 44% { opacity: 0.45; border-color: transparent; }
+  52%, 92% { opacity: 1; border-color: var(--amber); }
+  100% { opacity: 0.45; border-color: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dinfo *,
+  .dinfo__rule {
+    animation: none !important;
+  }
+  .dinfo__sky--day,
+  .dinfo__orb--sun,
+  .dinfo__state--awake { opacity: 0; }
+}

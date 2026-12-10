@@ -65,6 +65,11 @@ check('Ajustes', wrap(<SettingsScreen />), [
   'Probar un disparador',
   'Bloqueo y desbloqueo del móvil',
   'Poner el móvil a cargar',
+  // La infografía enseña los umbrales que aplica el motor, sacados de sus constantes.
+  'Cómo distingue sueño de despierto',
+  'Hasta 2 (mirar la hora, parar la alarma)',
+  'El 3.º corta el sueño',
+  '1 lux o más',
   // La privacidad del contexto: el interruptor y el borrado tienen que estar a la vista.
   'Guardar contexto del dispositivo con cada noche',
   'Nunca ubicación',

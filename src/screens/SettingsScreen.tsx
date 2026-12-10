@@ -26,7 +26,8 @@ import {
   type ArchiveInfo,
   type MonitorStatus,
 } from '../lib/backgroundMonitor';
-import { NO_SENSORS, SENSORS, sensorEnabled, type SensorStatus } from '../lib/sensors';
+import { NO_SENSORS, SENSORS, activeSensors, sensorEnabled, type SensorStatus } from '../lib/sensors';
+import { DetectionInfographic } from '../components/DetectionInfographic';
 import {
   clearLog,
   describeEvent,
@@ -394,6 +395,14 @@ export function SettingsScreen() {
           )}
         </Card>
       )}
+
+      <Card
+        collapsible
+        title="Cómo distingue sueño de despierto"
+        sub="Los parámetros que aplica ahora mismo la detección, con los sensores que tienes activos."
+      >
+        <DetectionInfographic sensors={activeSensors(monitor)} />
+      </Card>
 
       {monitor.enabled && <TriggerLogCard backgroundReady={backgroundReady} />}
 

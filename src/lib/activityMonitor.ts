@@ -2,7 +2,7 @@ import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { HOUR, MINUTE, formatDuration, inWindow, parseTime } from './time';
 import { minuteDiff, type SleepHabit } from './habit';
-import { firstSustainedUse, gatherEvidence, lastSustainedUse, unlocksIn, LIT_FLAT_MAX_SHARE, quietEvidence, type GapEvidence, type RawEvent } from './rawEvents';
+import { firstSustainedUse, gatherEvidence, lastSustainedUse, unlocksIn, unlockWindow, MAX_SLEEP_UNLOCKS, LIT_FLAT_MAX_SHARE, quietEvidence, type GapEvidence, type RawEvent } from './rawEvents';
 import { activeSensors } from './sensors';
 import { loadRaw, saveRaw } from './storage';
 import {
@@ -833,6 +833,11 @@ export function evaluateGaps(
     const usedUntil = ctx.events?.length ? lastSustainedUse(ctx.events, start, end) : null;
     if (usedUntil !== null && usedUntil > start) start = usedUntil;
 
+    // Un sueño admite como mucho dos desbloqueos (mirar la hora, parar la
+    // alarma). Con más, se queda el trozo más largo que no los supera: el resto
+    // es alguien despierto con el móvil en la mano.
+    if (ctx.events?.length) ({ start, end } = unlockWindow(ctx.events, start, end));
+
     // Un hueco que no cabe en una noche y no se pudo partir por micro-despertares
     // se colocaba a la hora habitual. Si los sensores vieron la última actividad
     // real, ese es el inicio medido y el reloj sobra.
@@ -878,6 +883,7 @@ export function evaluateGaps(
     settings,
     habit,
     ctx.latencyMinutes,
+    ctx.events,
   );
   if (ctx.events?.length)
     for (const r of fused) r.unlocks = unlocksIn(ctx.events, r.session.start, r.session.end);
@@ -928,8 +934,12 @@ function joinInterruptedNights(
   settings: MonitorSettings,
   habit: SleepHabit,
   latencyMinutes?: number,
+  events?: RawEvent[],
 ): DetectionResult[] {
   const sorted = [...results].sort((a, b) => a.session.start - b.session.start);
+  // Unir dos trozos no puede dejar dentro más desbloqueos de los que caben en un sueño.
+  const fewUnlocks = (from: number, to: number) =>
+    !events?.length || unlocksIn(events, from, to) <= MAX_SLEEP_UNLOCKS;
   const out: DetectionResult[] = [];
   for (const r of sorted) {
     const prev = out[out.length - 1];
@@ -940,7 +950,8 @@ function joinInterruptedNights(
       fitsNight(prev.session.start, prev.session.end, settings) &&
       !outOfPattern(prev.session.start, prev.session.end, habit) &&
       r.session.start - prev.session.end <= AWAKE_BRIDGE_MS &&
-      r.session.end - prev.session.start <= MAX_PLAUSIBLE_SLEEP_MS
+      r.session.end - prev.session.start <= MAX_PLAUSIBLE_SLEEP_MS &&
+      fewUnlocks(prev.session.start, r.session.end)
     ) {
       out[out.length - 1] = fuseCluster([prev, r], settings, habit, latencyMinutes);
       continue;
@@ -1039,18 +1050,19 @@ function pickMainNights(
 /**
  * ¿Trae el hueco indicios propios de ser sueño, más allá de que el móvil
  * estuviera quieto? Dos señales independientes que lo midan (pantalla más
- * cargador o «no molestar»; Doze es sólo la pantalla vista desde otro lado), o
- * con sensores, oscuridad y quietud totales.
+ * «no molestar»; Doze es sólo la pantalla vista desde otro lado), o con
+ * sensores, oscuridad y quietud totales. La carga no cuenta: enchufar el móvil
+ * no dice si alguien duerme.
  */
-/** Desbloqueos que aún caben en una siesta (mirar la hora una vez). */
-const NAP_MAX_UNLOCKS = 1;
+/** Desbloqueos que aún caben en una siesta: los mismos que en cualquier sueño. */
+const NAP_MAX_UNLOCKS = MAX_SLEEP_UNLOCKS;
 
 function napEvidence(r: DetectionResult): boolean {
   const triggers = new Set(r.session.triggers ?? []);
-  const independent = (['screen', 'charger', 'dnd'] as TriggerId[]).filter((id) => triggers.has(id));
+  const independent = (['screen', 'dnd'] as TriggerId[]).filter((id) => triggers.has(id));
   // Una siesta no se pasa desbloqueando el móvil: con datos reales, las tardes
   // que el usuario negó traían 4-5 desbloqueos, y ninguna noche dormida tuvo
-  // más de uno dentro del sueño.
+  // más de dos dentro del sueño.
   if (r.unlocks !== undefined && r.unlocks > NAP_MAX_UNLOCKS) return false;
   if (independent.length >= 2) return true;
   const ev = r.evidence;
