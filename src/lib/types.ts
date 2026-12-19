@@ -210,6 +210,12 @@ export interface SleepSession {
   quality?: number;
   note?: string;
   /**
+   * La detección se descartó o el usuario la valoró «Incorrecto» / «no he
+   * dormido». Se conserva en el historial, pero no cuenta como sueño en las
+   * estadísticas.
+   */
+  rejected?: boolean;
+  /**
    * Contexto del dispositivo durante la noche, para analizarla después. Todo
    * agregado y local: ver `lib/sessionContext.ts`. Opcional, y ausente en las
    * sesiones anteriores a la función o si el usuario la apagó.

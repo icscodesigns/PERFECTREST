@@ -3,7 +3,7 @@ import { Card, Empty, Metric, Pill, Segmented } from '../components/ui';
 import { DurationChart, ScheduleChart } from '../components/viz';
 import { SessionSheet } from '../components/SessionSheet';
 import { habitualStart, learnHabit } from '../lib/habit';
-import { buildNights, insight, summarize, usableSessions } from '../lib/stats';
+import { buildNights, insight, summarize } from '../lib/stats';
 import {
   HOUR,
   formatClock,
@@ -41,7 +41,8 @@ export function StatsScreen() {
   const tip = insight(summary);
 
   const history = useMemo(
-    () => usableSessions(state.sessions).slice().reverse().slice(0, 30),
+    // El historial guarda todo lo detectado, también lo valorado como incorrecto.
+    () => state.sessions.slice().sort((a, b) => b.end - a.end).slice(0, 30),
     [state.sessions],
   );
 
@@ -194,7 +195,11 @@ export function StatsScreen() {
                       }}
                     />
                   </span>
-                  {s.source === 'auto' && <Pill tone={conf.tone}>{conf.text}</Pill>}
+                  {s.rejected ? (
+                    <Pill tone="muted">incorrecta</Pill>
+                  ) : (
+                    s.source === 'auto' && <Pill tone={conf.tone}>{conf.text}</Pill>
+                  )}
                 </span>
               </button>
             );

@@ -213,8 +213,16 @@ public class SleepMonitorService extends Service {
      */
     public static final String KEY_NOTES = "sessionNotes";
 
-    /** Acción del botón «Comentar» del aviso, que atiende {@link SessionNoteReceiver}. */
+    /**
+     * Acción del botón «Incorrecto» del aviso (con respuesta en línea para
+     * argumentarlo), que atiende {@link SessionNoteReceiver}.
+     */
     public static final String ACTION_ADD_NOTE = "com.perfectrest.app.ADD_SESSION_NOTE";
+    /** Acción del botón «Correcto» del aviso, que atiende {@link SessionNoteReceiver}. */
+    public static final String ACTION_CONFIRM_NIGHT = "com.perfectrest.app.CONFIRM_SESSION";
+    /** Textos que guardan los dos botones: la capa web los reconoce por ellos. */
+    public static final String NOTE_CORRECT = "Correcto";
+    public static final String NOTE_INCORRECT = "Incorrecto";
     public static final String EXTRA_START = "start";
     public static final String EXTRA_END = "end";
     /** Clave del texto escrito en la respuesta en línea. */
@@ -1216,21 +1224,47 @@ public class SleepMonitorService extends Service {
         try {
             manager.notify(SUMMARY_NOTIFICATION_ID, buildSummary(this, start, end, null));
             prefs().edit().putLong(KEY_LAST_SUMMARY_AT, end).apply();
+            // Ya hay un sueño detectado: los avisos de «a dormir» sobran.
+            clearBedtimeReminders(this, manager);
         } catch (SecurityException e) {
             recordError("Sin permiso de notificaciones: no se pudo avisar de la noche detectada.");
         }
     }
 
     /**
+     * Ids de los avisos para acostarse que programa la capa web
+     * (`notifications.ts`): una base por tipo más el día ISO (1-7).
+     */
+    private static final int[] BEDTIME_ID_BASES = {100, 200, 300};
+
+    /**
+     * Quita de la barra los avisos «hora de bajar el ritmo», «es tu hora de
+     * dormir» y «se te está pasando la hora» que sigan visibles: si ya se ha
+     * detectado un sueño, pedir que te acuestes es ruido. No toca los avisos
+     * programados de los días siguientes, que se repiten cada semana.
+     */
+    static void clearBedtimeReminders(Context context, NotificationManager manager) {
+        if (manager == null) return;
+        try {
+            for (int base : BEDTIME_ID_BASES) {
+                for (int day = 1; day <= 7; day++) manager.cancel(base + day);
+            }
+        } catch (RuntimeException e) {
+            /* quitar un aviso nunca debe romper la detección */
+        }
+    }
+
+    /**
      * El aviso «has dormido X». Es estático porque lo reconstruyen también el
-     * receptor del comentario —para confirmar que se guardó— y el plugin, para
+     * receptor de los botones —para confirmar que se guardó— y el plugin, para
      * la prueba de Ajustes.
      *
-     * Con `savedNote` nulo lleva el botón «Comentar», con respuesta en línea:
-     * lo que uno quiere anotar de la noche (me desperté a las cuatro, cené
-     * tarde) se recuerda al despertar y se olvida en cuanto empieza el día,
-     * así que pedirlo después, dentro de la app, era perderlo. Con un
-     * comentario ya guardado, el aviso lo muestra y deja de ofrecer el botón.
+     * Con `savedNote` nulo lleva dos botones: «Correcto» valida la noche con
+     * un toque e «Incorrecto» abre una respuesta en línea para argumentar por
+     * qué no lo es (no dormí, me acosté más tarde…). Lo que uno quiere decir
+     * de la noche se recuerda al despertar y se olvida en cuanto empieza el
+     * día, así que pedirlo después, dentro de la app, era perderlo. Con la
+     * valoración ya guardada, el aviso la muestra y deja de ofrecer botones.
      */
     static Notification buildSummary(Context context, long start, long end, String savedNote) {
         Intent open = new Intent(context, MainActivity.class);
@@ -1242,8 +1276,8 @@ public class SleepMonitorService extends Service {
 
         String range = "De " + clock(start) + " a " + clock(end) + ".";
         String body = savedNote == null
-            ? range + " Toca para confirmarlo o corregirlo."
-            : range + " Comentario guardado: «" + savedNote + "».";
+            ? range + " ¿Es correcto?"
+            : range + " Valoración guardada: «" + savedNote + "».";
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, SUMMARY_CHANNEL_ID)
             .setContentTitle("Has dormido " + formatDuration(end - start))
@@ -1256,7 +1290,8 @@ public class SleepMonitorService extends Service {
             .setContentIntent(pending);
 
         if (savedNote == null) {
-            builder.addAction(commentAction(context, start, end));
+            builder.addAction(correctAction(context, start, end));
+            builder.addAction(incorrectAction(context, start, end));
         } else {
             // Al rehacer el aviso tras la respuesta no debe volver a sonar.
             builder.setOnlyAlertOnce(true);
@@ -1264,8 +1299,21 @@ public class SleepMonitorService extends Service {
         return builder.build();
     }
 
-    /** Botón «Comentar» con el campo de texto que Android abre en el propio aviso. */
-    private static NotificationCompat.Action commentAction(Context context, long start, long end) {
+    /** Botón «Correcto»: valida la noche de un toque, sin abrir nada. */
+    private static NotificationCompat.Action correctAction(Context context, long start, long end) {
+        Intent intent = new Intent(context, SessionNoteReceiver.class);
+        intent.setAction(ACTION_CONFIRM_NIGHT);
+        intent.putExtra(EXTRA_START, start);
+        intent.putExtra(EXTRA_END, end);
+        PendingIntent confirm = PendingIntent.getBroadcast(
+            context, 3, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        return new NotificationCompat.Action.Builder(R.drawable.ic_stat_icon, "Correcto", confirm).build();
+    }
+
+    /** Botón «Incorrecto» con el campo de texto que Android abre en el propio aviso. */
+    private static NotificationCompat.Action incorrectAction(Context context, long start, long end) {
         Intent intent = new Intent(context, SessionNoteReceiver.class);
         intent.setAction(ACTION_ADD_NOTE);
         intent.putExtra(EXTRA_START, start);
@@ -1279,10 +1327,10 @@ public class SleepMonitorService extends Service {
         PendingIntent reply = PendingIntent.getBroadcast(context, 2, intent, flags);
 
         RemoteInput input = new RemoteInput.Builder(REMOTE_INPUT_NOTE)
-            .setLabel("Comentario sobre la noche")
+            .setLabel("¿Por qué es incorrecto? (no dormí, me acosté a las…)")
             .build();
 
-        return new NotificationCompat.Action.Builder(R.drawable.ic_stat_icon, "Comentar", reply)
+        return new NotificationCompat.Action.Builder(R.drawable.ic_stat_icon, "Incorrecto", reply)
             .addRemoteInput(input)
             .setAllowGeneratedReplies(false)
             .build();

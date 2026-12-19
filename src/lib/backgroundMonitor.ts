@@ -30,7 +30,7 @@ export interface NativeGap {
 }
 
 /**
- * Comentario escrito con el botón «Comentar» del aviso al despertar. Llega
+ * Comentario escrito con el botón «Correcto» / «Incorrecto» del aviso al despertar. Llega
  * atado al intervalo del hueco, porque cuando se escribe la sesión aún no
  * existe: se adjunta a la que se solape con él.
  */
@@ -159,7 +159,7 @@ interface SleepMonitorPlugin {
   /** Comentarios del aviso al despertar que aún no tienen sesión. */
   getNotes(): Promise<{ notes: NativeNote[] }>;
   removeNotes(options: { ids: number[] }): Promise<void>;
-  /** Publica el aviso al despertar nativo, con su botón «Comentar». */
+  /** Publica el aviso al despertar nativo, con su botón «Correcto» / «Incorrecto». */
   notifySummary(options: { start: number; end: number }): Promise<void>;
   /** Registro bruto (pantalla, cargador, sensores), para cruzarlo con los huecos y exportarlo. */
   getRawEvents(): Promise<{ events: RawEvent[] }>;

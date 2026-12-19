@@ -31,12 +31,19 @@ import {
 import { collectContexts } from '../lib/contextCollector';
 import { planSessionArchive, syncSessions } from '../lib/historyArchive';
 import { DEFAULT_TRIGGERS } from '../lib/triggers';
+import { noteRejects } from '../lib/noteTimes';
 import { DEFAULT_SENSORS, activeSensors } from '../lib/sensors';
 import { logEvent } from '../lib/triggerLog';
-import { ensureChannel, rescheduleAll, scheduleForegroundReminders } from '../lib/notifications';
+import {
+  clearBedtimeReminders,
+  ensureChannel,
+  rescheduleAll,
+  scheduleForegroundReminders,
+} from '../lib/notifications';
 import {
   archiveSessionsNative,
   isBackgroundAvailable,
+  readGaps,
   readNotes,
   removeArchivedSession,
   setHistoryOptions,
@@ -96,6 +103,8 @@ function pickKnown<K extends string>(defaults: Record<K, boolean>, saved: Partia
 
 /** Tiempo que un comentario del aviso espera a su noche antes de soltarse. */
 const NOTE_TTL_MS = 7 * 24 * 3_600_000;
+/** Cuánto espera un comentario sin sesión, ya fuera de la cola, antes de guardarse como hueco descartado. */
+const ORPHAN_GRACE_MS = 20_000;
 
 type Action =
   | { type: 'hydrate'; state: AppState }
@@ -105,6 +114,7 @@ type Action =
   | { type: 'proposeSession'; session: SleepSession }
   | { type: 'dismissPending' }
   | { type: 'addNote'; id: string; note: string }
+  | { type: 'addDetected'; session: SleepSession }
   /** Contextos recién recogidos, por id de sesión. */
   | { type: 'setContexts'; contexts: Record<string, SessionContext> }
   /** Borra todos los contextos guardados; `at` es desde cuándo vuelve a recogerse. */
@@ -120,9 +130,12 @@ type Action =
  * antes de que se borre de su lista.
  */
 function appendNote(session: SleepSession, note: string): SleepSession {
-  if (!session.note) return { ...session, note };
-  if (session.note.includes(note)) return session;
-  return { ...session, note: `${session.note}\n${note}` };
+  let next: SleepSession;
+  if (!session.note) next = { ...session, note };
+  else if (session.note.includes(note)) return session;
+  else next = { ...session, note: `${session.note}\n${note}` };
+  // «Incorrecto» o «no he dormido»: se conserva en el historial, sin contar como sueño.
+  return noteRejects(next) ? { ...next, rejected: true } : next;
 }
 
 /** Exportado sólo para las pruebas sin navegador (`scripts/rendercheck.tsx`). */
@@ -199,6 +212,19 @@ export function reducer(state: AppState, action: Action): AppState {
           s.id === action.id ? appendNote(s, action.note) : s,
         ),
       };
+
+    case 'addDetected': {
+      // Un hueco que la evaluación descartó pero que el usuario valoró desde el
+      // aviso: se guarda para que el historial tenga todo lo detectado.
+      const overlaps =
+        state.sessions.some((s) => action.session.start < s.end && s.start < action.session.end) ||
+        state.pendingSessions.some((s) => action.session.start < s.end && s.start < action.session.end);
+      if (overlaps) return state;
+      return {
+        ...state,
+        sessions: [...state.sessions, action.session].sort((a, b) => b.end - a.end),
+      };
+    }
 
     case 'setContexts': {
       // La recogida es asíncrona: si mientras tanto se apagó el ajuste o se
@@ -462,13 +488,38 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // servicio es idempotente y así ningún ajuste nuevo se queda sin propagar.
   }, [ready, state.monitor]);
 
+  // --- Avisos de «a dormir» ---
+  // Al detectarse un sueño (propuesto o guardado) dejan de tener sentido y se
+  // retiran de la barra. Se vigila el id de la última noche, no su número, para
+  // que corregir o borrar una sesión antigua no dispare nada.
+  const lastDetectedKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const newest = [...state.pendingSessions, ...state.sessions].reduce<SleepSession | null>(
+      (best, s) => (!best || s.end > best.end ? s : best),
+      null,
+    );
+    const key = newest ? `${newest.id}:${newest.end}` : null;
+    if (key === lastDetectedKey.current) return;
+    const first = lastDetectedKey.current === null;
+    lastDetectedKey.current = key;
+    // El arranque sólo fija la referencia: un sueño de ayer no borra el aviso de hoy.
+    if (first || !newest || newest.end < Date.now() - 12 * 3_600_000) return;
+    void clearBedtimeReminders();
+  }, [ready, state.sessions, state.pendingSessions]);
+
   // --- Comentarios desde el aviso al despertar ---
   // Se escriben cuando la noche sólo es un hueco en la cola del servicio, así
   // que esperan allí hasta que haya una sesión (propuesta o guardada) que se
   // solape con su intervalo. Se reintenta cada vez que cambian las sesiones o
-  // la app vuelve a primer plano; los que no encuentran noche en una semana
-  // —un hueco que la evaluación descartó— se sueltan.
+  // la app vuelve a primer plano. Si el hueco ya salió de la cola del servicio
+  // (la evaluación lo procesó) y no dio sesión, la evaluación lo descartó —una
+  // siesta falsa, un rato fuera de horario—: la valoración no se pierde, se
+  // guarda una sesión con el hueco tal como lo midió el servicio, marcada como
+  // rechazada si el usuario dijo «Incorrecto» o «no he dormido». Los que ni así
+  // se resuelven en una semana se sueltan.
   const applyingNotes = useRef(false);
+  const orphanSeen = useRef(new Map<number, number>());
   useEffect(() => {
     if (!ready || applyingNotes.current) return;
     applyingNotes.current = true;
@@ -486,6 +537,36 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             done.push(n.id);
           } else if (Date.now() - n.at > NOTE_TTL_MS) {
             done.push(n.id);
+          } else {
+            // ¿Sigue el hueco esperando evaluación en la cola nativa?
+            const { gaps } = await readGaps();
+            const queued = gaps.some((g) => n.start < g.end && g.start < n.end);
+            const seen = orphanSeen.current.get(n.id);
+            if (queued) {
+              orphanSeen.current.delete(n.id);
+            } else if (seen === undefined) {
+              // Se espera a la vuelta siguiente: la sesión recién propuesta aún puede estar de camino.
+              orphanSeen.current.set(n.id, Date.now());
+            } else if (Date.now() - seen > ORPHAN_GRACE_MS) {
+              const base: SleepSession = {
+                id: `note-${n.id}`,
+                start: n.start,
+                end: n.end,
+                source: 'auto',
+                confidence: 'low',
+                confirmed: true,
+                triggers: ['screen'],
+                detectedStart: n.start,
+                detectedEnd: n.end,
+                note: n.note,
+              };
+              dispatch({
+                type: 'addDetected',
+                session: noteRejects(base) ? { ...base, rejected: true } : base,
+              });
+              orphanSeen.current.delete(n.id);
+              done.push(n.id);
+            }
           }
         }
         await removeNotes(done);

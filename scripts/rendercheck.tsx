@@ -14,6 +14,7 @@ import { StatsScreen } from '../src/screens/StatsScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { SessionSheet } from '../src/components/SessionSheet';
 import { buildContext, buildDevice } from '../src/lib/sessionContext';
+import { usableSessions } from '../src/lib/stats';
 import type { AppState, SleepSession } from '../src/lib/types';
 
 let failures = 0;
@@ -171,6 +172,32 @@ console.log('\n--- Estado: contextos que llegan tarde ---');
   const p = habit.pendingSessions[0];
   ok('la hora habitual sólo se aplica a la propuesta tocada, sin confirmarla',
     p.start === night.start - 3_600_000 && p.habitStart === true && !p.inferred && !p.confirmed && habit.sessions.length === 1);
+}
+
+console.log('\n--- Estado: valoración del aviso (Correcto / Incorrecto) ---');
+{
+  const ok = (name: string, cond: boolean) => {
+    if (cond) console.log(`  ok   ${name}`);
+    else {
+      failures++;
+      console.log(`  FAIL ${name}`);
+    }
+  };
+  const night: SleepSession = { ...demo, id: 'v1', context: undefined, note: undefined, rejected: undefined };
+  const base: AppState = { ...initialState, onboarded: true, sessions: [night] };
+  const good = reducer(base, { type: 'addNote', id: 'v1', note: 'Correcto' });
+  ok('«Correcto» se guarda en la sesión y no la descarta', good.sessions[0].note === 'Correcto' && !good.sessions[0].rejected);
+  const bad = reducer(base, { type: 'addNote', id: 'v1', note: 'Incorrecto: no he dormido, estaba fuera' });
+  ok('«Incorrecto» con motivo se conserva en el historial pero deja de contar', bad.sessions.length === 1 && bad.sessions[0].rejected === true);
+  ok('una sesión rechazada no cuenta para las estadísticas', usableSessions(bad.sessions).length === 0);
+  const edge = reducer(base, { type: 'addNote', id: 'v1', note: 'Incorrecto: me acosté a las 00:30' });
+  ok('«Incorrecto» con una hora de acostarse corrige la noche, no la rechaza', !edge.sessions[0].rejected);
+  // Un hueco que la evaluación descartó y que el usuario valoró se guarda igualmente.
+  const lost: SleepSession = { ...night, id: 'note-1', start: night.end + 6 * 3_600_000, end: night.end + 10 * 3_600_000, note: 'Incorrecto', rejected: true };
+  const kept = reducer(base, { type: 'addDetected', session: lost });
+  ok('un hueco descartado y valorado entra en el historial', kept.sessions.length === 2 && kept.sessions.some((x) => x.id === 'note-1'));
+  const twice = reducer(kept, { type: 'addDetected', session: { ...lost, id: 'note-2' } });
+  ok('no se duplica si ya hay una sesión que solape', twice.sessions.length === 2);
 }
 
 console.log(failures === 0 ? '\nRENDER OK\n' : `\n${failures} FALLOS DE RENDER\n`);

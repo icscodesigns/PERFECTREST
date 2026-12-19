@@ -218,6 +218,32 @@ export async function ensureChannel(): Promise<void> {
   }
 }
 
+/** Títulos de los avisos que piden acostarse (los ids de arriba, más los de primer plano). */
+const BEDTIME_TITLES = new Set(['Hora de bajar el ritmo', 'Es tu hora de dormir', 'Se te está pasando la hora']);
+
+/**
+ * Quita de la barra los avisos «a dormir» que sigan visibles. Se llama en
+ * cuanto se detecta un sueño: pedir que te acuestes a quien ya duerme (o ya
+ * durmió) es ruido. No cancela los avisos programados de los días siguientes.
+ */
+export async function clearBedtimeReminders(): Promise<void> {
+  if (!isNative) return;
+  try {
+    const { notifications } = await LocalNotifications.getDeliveredNotifications();
+    const stale = notifications.filter((n) => {
+      const id = Number(n.id);
+      const base = Math.floor(id / 100) * 100;
+      return (
+        ((base === ID_WIND_DOWN || base === ID_BEDTIME || base === ID_LATE) && id % 100 >= 1 && id % 100 <= 7) ||
+        (n.title !== undefined && BEDTIME_TITLES.has(n.title))
+      );
+    });
+    if (stale.length) await LocalNotifications.removeDeliveredNotifications({ notifications: stale });
+  } catch {
+    /* quitar un aviso nunca debe romper nada */
+  }
+}
+
 /**
  * Aviso con la estimación de una noche, en el mismo formato que emite el
  * servicio nativo al cerrarse el hueco. La app sólo lo usa para la prueba
@@ -226,7 +252,7 @@ export async function ensureChannel(): Promise<void> {
  */
 export async function notifySleepSummary(start: number, end: number): Promise<void> {
   // El aviso nativo es el que emite el servicio de verdad, con el botón
-  // «Comentar»; éste es sólo el sustituto donde no hay plugin.
+  // botones «Correcto» / «Incorrecto»; éste es sólo el sustituto donde no hay plugin.
   if (await notifyNativeSummary(start, end)) return;
 
   const title = `Has dormido ${formatDuration(end - start)}`;

@@ -57,7 +57,7 @@ export interface Summary {
 /** Sesiones válidas (confirmadas o auto de confianza suficiente). */
 export function usableSessions(sessions: SleepSession[]): SleepSession[] {
   return sessions
-    .filter((s) => s.confirmed || s.confidence !== 'low')
+    .filter((s) => !s.rejected && (s.confirmed || s.confidence !== 'low'))
     .sort((a, b) => a.end - b.end);
 }
 

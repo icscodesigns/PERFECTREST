@@ -273,7 +273,7 @@ public class SleepMonitorPlugin extends Plugin {
 
     /**
      * Publica el aviso al despertar tal cual lo emite el servicio, con su
-     * botón «Comentar». Es la prueba de Ajustes: la versión que montaba la web
+     * botones «Correcto» e «Incorrecto». Es la prueba de Ajustes: la versión que montaba la web
      * no podía llevar la respuesta en línea que atiende el receptor nativo.
      */
     @PluginMethod

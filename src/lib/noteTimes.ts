@@ -58,6 +58,21 @@ function nextClock(after: number, h: number, m: number): number {
 }
 
 /**
+ * ¿Dice el comentario que ahí no hubo sueño? «No he dormido», o «Incorrecto»
+ * (el botón del aviso) sin ninguna hora que la corrija: con «Incorrecto: me
+ * acosté a las 00:30» la noche existió, sólo estaba mal puesta.
+ */
+export function noteRejects(
+  session: Pick<SleepSession, 'start' | 'end' | 'note' | 'detectedStart'>,
+): boolean {
+  const note = session.note?.trim();
+  if (!note) return false;
+  const truth = parseNote(session);
+  if (truth.notSleep) return true;
+  return /^incorrect[oa]\b/i.test(note) && truth.start === null && truth.end === null && !truth.accepted;
+}
+
+/**
  * Interpreta el comentario de una sesión. `rawStart` es el inicio medido por el
  * dispositivo: la hora de acostarse se busca a partir de una hora antes.
  */
