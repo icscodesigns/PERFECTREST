@@ -187,11 +187,9 @@ console.log('\n--- Estado: valoración del aviso (Correcto / Incorrecto) ---');
   const base: AppState = { ...initialState, onboarded: true, sessions: [night] };
   const good = reducer(base, { type: 'addNote', id: 'v1', note: 'Correcto' });
   ok('«Correcto» se guarda en la sesión y no la descarta', good.sessions[0].note === 'Correcto' && !good.sessions[0].rejected);
-  const bad = reducer(base, { type: 'addNote', id: 'v1', note: 'Incorrecto: no he dormido, estaba fuera' });
-  ok('«Incorrecto» con motivo se conserva en el historial pero deja de contar', bad.sessions.length === 1 && bad.sessions[0].rejected === true);
+  const bad = reducer(base, { type: 'addNote', id: 'v1', note: 'Incorrecto' });
+  ok('«Incorrecto» (no se durmió) se conserva en el historial pero deja de contar', bad.sessions.length === 1 && bad.sessions[0].rejected === true);
   ok('una sesión rechazada no cuenta para las estadísticas', usableSessions(bad.sessions).length === 0);
-  const edge = reducer(base, { type: 'addNote', id: 'v1', note: 'Incorrecto: me acosté a las 00:30' });
-  ok('«Incorrecto» con una hora de acostarse corrige la noche, no la rechaza', !edge.sessions[0].rejected);
   // Un hueco que la evaluación descartó y que el usuario valoró se guarda igualmente.
   const lost: SleepSession = { ...night, id: 'note-1', start: night.end + 6 * 3_600_000, end: night.end + 10 * 3_600_000, note: 'Incorrecto', rejected: true };
   const kept = reducer(base, { type: 'addDetected', session: lost });

@@ -1169,8 +1169,8 @@ console.log('\n--- Precisión: exportación del contexto ---');
   const csv = sessionsToCsv([withCtx, without]).replace('﻿', '').split('\r\n');
   const header = csv[0].split(',');
   assert('CSV: las columnas de siempre siguen donde estaban', header.slice(0, 9).join() === 'fecha,inicio,fin,horas,origen,confianza,confirmada,calidad,nota');
-  assert('CSV: después van inferida, inicio_habitual y las columnas del contexto',
-    header[9] === 'inferida' && header[10] === 'inicio_habitual' && header.length === 11 + CONTEXT_COLUMNS.length, header.length);
+  assert('CSV: después van inferida, inicio_habitual, incorrecta y las columnas del contexto',
+    header[9] === 'inferida' && header[10] === 'inicio_habitual' && header[11] === 'incorrecta' && header.length === 12 + CONTEXT_COLUMNS.length, header.length);
   const col = (row: string, name: string) => row.split(',')[header.indexOf(name)];
   assert('CSV: la noche con contexto lleva modelo, carga y desbloqueos', col(csv[2], 'ctx_modelo') === 'Pixel 8' && col(csv[2], 'carga_tipo_inicio') === '1' && col(csv[2], 'pantalla_desbloqueos') === '1', csv[2]);
   assert('CSV: la noche sin contexto deja esas columnas vacías, con las mismas columnas',

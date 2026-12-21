@@ -36,7 +36,7 @@ const BASE_HEADER = [
  * todas las exportaciones y se puedan juntar. El detalle completo, anidado,
  * está en el JSON.
  */
-const HEADER = [...BASE_HEADER, 'inferida', 'inicio_habitual', ...CONTEXT_COLUMNS];
+const HEADER = [...BASE_HEADER, 'inferida', 'inicio_habitual', 'incorrecta', ...CONTEXT_COLUMNS];
 
 /** Una fila por noche, de la más antigua a la más reciente. */
 export function sessionsToCsv(sessions: SleepSession[]): string {
@@ -56,6 +56,7 @@ export function sessionsToCsv(sessions: SleepSession[]): string {
         s.note,
         s.inferred ? 1 : 0,
         s.habitStart ? 1 : 0,
+        s.rejected ? 1 : 0,
         ...CONTEXT_COLUMNS.map((c) => ctx[c]),
       ]
         .map(csvField)

@@ -58,18 +58,16 @@ function nextClock(after: number, h: number, m: number): number {
 }
 
 /**
- * ¿Dice el comentario que ahí no hubo sueño? «No he dormido», o «Incorrecto»
- * (el botón del aviso) sin ninguna hora que la corrija: con «Incorrecto: me
- * acosté a las 00:30» la noche existió, sólo estaba mal puesta.
+ * ¿Dice el comentario que ahí no hubo sueño? «No he dormido», o «Incorrecto»:
+ * el botón del aviso significa exactamente eso, que en ese periodo no se
+ * durmió, sin más aclaración.
  */
 export function noteRejects(
   session: Pick<SleepSession, 'start' | 'end' | 'note' | 'detectedStart'>,
 ): boolean {
   const note = session.note?.trim();
   if (!note) return false;
-  const truth = parseNote(session);
-  if (truth.notSleep) return true;
-  return /^incorrect[oa]\b/i.test(note) && truth.start === null && truth.end === null && !truth.accepted;
+  return parseNote(session).notSleep;
 }
 
 /**
@@ -81,6 +79,8 @@ export function parseNote(session: Pick<SleepSession, 'start' | 'end' | 'note' |
   if (!note) return NO_TRUTH;
   // Una frase por entrada: «Me levanté a las 8:00. A las 6:19 miré el móvil»
   // son dos hechos distintos y no deben leerse como uno.
+  // «Incorrecto» (botón del aviso): en ese periodo no se durmió.
+  if (/^incorrect[oa]\b/i.test(note)) return { ...NO_TRUTH, notSleep: true };
   const lines = note.split(/\n+|(?<=[.!?])\s+/);
   const out: NoteTruth = { start: null, end: null, accepted: false, notSleep: false };
   const from = (session.detectedStart ?? session.start) - HOUR;

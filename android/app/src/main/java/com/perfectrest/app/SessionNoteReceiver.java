@@ -4,13 +4,10 @@ import android.app.NotificationManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Bundle;
-
-import androidx.core.app.RemoteInput;
 
 /**
- * Recoge la valoración del aviso al despertar: «Correcto» (un toque) o
- * «Incorrecto» (con el motivo escrito en la respuesta en línea).
+ * Recoge la valoración del aviso al despertar: «Correcto» o «Incorrecto»
+ * (en ese periodo no se durmió), de un toque y sin más aclaración.
  *
  * No toca la sesión: a esta hora la app lleva horas cerrada y la noche sólo
  * existe como hueco en la cola del servicio. La valoración queda guardada
@@ -31,23 +28,10 @@ public class SessionNoteReceiver extends BroadcastReceiver {
         long end = intent.getLongExtra(SleepMonitorService.EXTRA_END, 0L);
         if (end <= start) return;
 
-        String saved;
-        if (correct) {
-            saved = SleepMonitorService.NOTE_CORRECT;
-        } else {
-            Bundle results = RemoteInput.getResultsFromIntent(intent);
-            CharSequence raw = results == null
-                ? null
-                : results.getCharSequence(SleepMonitorService.REMOTE_INPUT_NOTE);
-            String reason = raw == null ? "" : raw.toString().trim();
-            saved = reason.isEmpty()
-                ? SleepMonitorService.NOTE_INCORRECT
-                : SleepMonitorService.NOTE_INCORRECT + ": " + reason;
-        }
+        String saved = correct ? SleepMonitorService.NOTE_CORRECT : SleepMonitorService.NOTE_INCORRECT;
         SleepMonitorService.addNote(context, start, end, saved);
 
-        // Android deja la respuesta en línea girando hasta que el aviso se
-        // actualiza: se rehace con la valoración a la vista.
+        // Se rehace el aviso con la valoración a la vista y sin botones.
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         if (manager == null) return;
         try {

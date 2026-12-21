@@ -22,7 +22,6 @@ import android.os.Looper;
 import android.os.PowerManager;
 
 import androidx.core.app.NotificationCompat;
-import androidx.core.app.RemoteInput;
 import androidx.core.content.ContextCompat;
 
 import org.json.JSONArray;
@@ -214,8 +213,8 @@ public class SleepMonitorService extends Service {
     public static final String KEY_NOTES = "sessionNotes";
 
     /**
-     * Acción del botón «Incorrecto» del aviso (con respuesta en línea para
-     * argumentarlo), que atiende {@link SessionNoteReceiver}.
+     * Acción del botón «Incorrecto» del aviso (no se durmió en ese periodo),
+     * que atiende {@link SessionNoteReceiver}.
      */
     public static final String ACTION_ADD_NOTE = "com.perfectrest.app.ADD_SESSION_NOTE";
     /** Acción del botón «Correcto» del aviso, que atiende {@link SessionNoteReceiver}. */
@@ -225,8 +224,6 @@ public class SleepMonitorService extends Service {
     public static final String NOTE_INCORRECT = "Incorrecto";
     public static final String EXTRA_START = "start";
     public static final String EXTRA_END = "end";
-    /** Clave del texto escrito en la respuesta en línea. */
-    public static final String REMOTE_INPUT_NOTE = "note";
 
     /** Alias histórico: el hueco abierto por la pantalla, que el plugin expone. */
     public static final String KEY_SCREEN_OFF_AT = "openAt." + TRIGGER_SCREEN;
@@ -1259,11 +1256,9 @@ public class SleepMonitorService extends Service {
      * receptor de los botones —para confirmar que se guardó— y el plugin, para
      * la prueba de Ajustes.
      *
-     * Con `savedNote` nulo lleva dos botones: «Correcto» valida la noche con
-     * un toque e «Incorrecto» abre una respuesta en línea para argumentar por
-     * qué no lo es (no dormí, me acosté más tarde…). Lo que uno quiere decir
-     * de la noche se recuerda al despertar y se olvida en cuanto empieza el
-     * día, así que pedirlo después, dentro de la app, era perderlo. Con la
+     * Con `savedNote` nulo lleva dos botones: «Correcto» valida la noche e
+     * «Incorrecto» dice que en ese periodo no se durmió. Un toque, sin
+     * aclaraciones: la valoración se hace al despertar o no se hace. Con la
      * valoración ya guardada, el aviso la muestra y deja de ofrecer botones.
      */
     static Notification buildSummary(Context context, long start, long end, String savedNote) {
@@ -1312,28 +1307,17 @@ public class SleepMonitorService extends Service {
         return new NotificationCompat.Action.Builder(R.drawable.ic_stat_icon, "Correcto", confirm).build();
     }
 
-    /** Botón «Incorrecto» con el campo de texto que Android abre en el propio aviso. */
+    /** Botón «Incorrecto»: en ese periodo no se durmió. Sin más aclaración. */
     private static NotificationCompat.Action incorrectAction(Context context, long start, long end) {
         Intent intent = new Intent(context, SessionNoteReceiver.class);
         intent.setAction(ACTION_ADD_NOTE);
         intent.putExtra(EXTRA_START, start);
         intent.putExtra(EXTRA_END, end);
-
-        // La respuesta en línea exige un PendingIntent mutable: el sistema
-        // escribe el texto en él. Es explícito, así que nadie más puede
-        // rellenarlo.
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
-        PendingIntent reply = PendingIntent.getBroadcast(context, 2, intent, flags);
-
-        RemoteInput input = new RemoteInput.Builder(REMOTE_INPUT_NOTE)
-            .setLabel("¿Por qué es incorrecto? (no dormí, me acosté a las…)")
-            .build();
-
-        return new NotificationCompat.Action.Builder(R.drawable.ic_stat_icon, "Incorrecto", reply)
-            .addRemoteInput(input)
-            .setAllowGeneratedReplies(false)
-            .build();
+        PendingIntent reject = PendingIntent.getBroadcast(
+            context, 2, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+        return new NotificationCompat.Action.Builder(R.drawable.ic_stat_icon, "Incorrecto", reject).build();
     }
 
     /**
